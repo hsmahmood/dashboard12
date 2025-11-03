@@ -559,7 +559,8 @@ router.get('/widget-data/:widgetId', protect, async (req, res) => {
     // Build device filter based on hierarchy or device selection
     let deviceFilterJoin = '';
     let deviceFilterWhere = '';
-    const queryParams = [companyId, dataSourceConfig.deviceTypeId, parseInt(limit)];
+    let hasFilter = false;
+    const baseParams = [companyId, dataSourceConfig.deviceTypeId, parseInt(limit)];
 
     if (hierarchyId) {
       // Recursive CTE to find all devices under hierarchy
@@ -573,19 +574,22 @@ router.get('/widget-data/:widgetId', protect, async (req, res) => {
         )
       `;
       deviceFilterWhere = `AND d.hierarchy_id IN (SELECT id FROM hierarchy_tree)`;
-      queryParams.push(parseInt(hierarchyId));
+      hasFilter = true;
     } else if (deviceId) {
       // Single device filter
       console.log(`[WIDGET DATA] Applying device filter: ${deviceId}`);
       deviceFilterWhere = `AND d.id = $4`;
-      queryParams.push(parseInt(deviceId));
+      hasFilter = true;
     }
 
     const seriesData = {};
-    let paramIndex = 5;
 
     for (const s of dataSourceConfig.seriesConfig) {
       console.log(`[WIDGET DATA] Loading series: ${s.displayName}, property: ${s.dataSourceProperty}, deviceTypeId: ${dataSourceConfig.deviceTypeId}`);
+
+      // Calculate parameter index: if we have a filter (hierarchy/device), dataSourceProperty is at position 5
+      // If no filter, it's at position 4
+      const paramIndex = hasFilter ? 5 : 4;
 
       const seriesQuery = `
         ${deviceFilterJoin}
@@ -604,10 +608,12 @@ router.get('/widget-data/:widgetId', protect, async (req, res) => {
         LIMIT $3
       `;
 
-      const seriesParams = [
-        s.dataSourceProperty,
-        ...queryParams
-      ];
+      // Build seriesParams with correct parameter order:
+      // $1: companyId, $2: deviceTypeId, $3: limit, $4: hierarchyId/deviceId (if filter exists), $5: dataSourceProperty
+      const seriesParams = hasFilter
+        ? [companyId, dataSourceConfig.deviceTypeId, parseInt(limit),
+           parseInt(hierarchyId || deviceId), s.dataSourceProperty]
+        : [companyId, dataSourceConfig.deviceTypeId, parseInt(limit), s.dataSourceProperty];
 
       const seriesResult = await database.query(seriesQuery, seriesParams);
 

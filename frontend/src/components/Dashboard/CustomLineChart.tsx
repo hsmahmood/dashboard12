@@ -95,21 +95,41 @@ const CustomLineChart: React.FC<CustomLineChartProps> = ({ widgetConfig, timeRan
         }
       );
 
+      if (!response.ok) {
+        setError(`Server error: ${response.status}`);
+        setChartData([]);
+        setSeriesKeys([]);
+        setUnits({});
+        return;
+      }
+
       const result = await response.json();
       console.log('Widget data response:', result);
 
-      if (result.success && result.data) {
+      if (result.success && result.data && Object.keys(result.data).length > 0) {
         const formattedData = formatChartData(result.data);
         console.log('Formatted chart data:', formattedData);
         setChartData(formattedData.data);
         setSeriesKeys(formattedData.keys);
         setUnits(formattedData.units);
+      } else if (result.success && (!result.data || Object.keys(result.data).length === 0)) {
+        console.warn('No data available for this widget');
+        setChartData([]);
+        setSeriesKeys([]);
+        setUnits({});
+        setError('');
       } else {
         setError(result.message || 'Failed to load widget data');
+        setChartData([]);
+        setSeriesKeys([]);
+        setUnits({});
       }
     } catch (err) {
       console.error('Failed to load widget data:', err);
       setError('Failed to load widget data');
+      setChartData([]);
+      setSeriesKeys([]);
+      setUnits({});
     } finally {
       setLoading(false);
     }
